@@ -36,6 +36,7 @@ const blink = (rgb) => (t, on) => (on ? { rgb, bright: 100 } : { rgb: [0, 0, 0],
 const PULSE_DIM = 15;
 const pulse = (rgb) => (t, on) => ({ rgb, bright: on ? 100 : PULSE_DIM });
 const DOORS = ['driver front', 'driver rear', 'passenger front', 'passenger rear'];
+const isFootwell = (l) => !!l && /^Footwell /.test(l.name || '');
 /* The lights by a side of the car (x across the cabin picture: the driver's side 0) and by a door. */
 const sideOf = (l) => (l.x <= 0.15 ? 'driver' : l.x >= 0.85 ? 'passenger' : null);
 const doorOf = (l) => {
@@ -48,11 +49,12 @@ const doorOf = (l) => {
  * second on the car against ~0.8 with every light of a side); a car whose side or door has none blinks all of them.
  * Not a line's second strip (a G26's "door line 2"): with both strips a side had twice the writes, so the blink went
  * half as fast and the strips lit visibly one after another (#169). The second strip keeps the look's colour. */
-const isLine = (l) => / door line$/i.test(String(l.name || ''));
+const isLine = (l, both) => (both ? / door line( 2)?$/i : / door line$/i).test(String(l.name || ''));
 // the body module's own open-door warnings (TAB_INNENLICHT_FUNKTIONSMODI), each door's mode; seconds a write lasts
 const CAR_DOOR_MODE = { 'driver front': 0x23, 'driver rear': 0x24, 'passenger front': 0x25, 'passenger rear': 0x26 };
 const CAR_DOOR_S = 4, CAR_DOOR_RENEW_MS = 3000;
-const linesOf = (all, pick) => (l) => pick(l) && (isLine(l) || !all().some((x) => pick(x) && isLine(x)));
+// both: the second strips too (setting blinkBoth: the whole strip blinks, at half the pace on a G26)
+const linesOf = (all, pick, both) => (l) => pick(l) && (isLine(l, both) || !all().some((x) => pick(x) && isLine(x, both)));
 
 const copy = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
 const valid = (l) => !!l && typeof l === 'object' && !!l.upper && Array.isArray(l.upper.rgb) && !!l.lower && Array.isArray(l.lower.rgb);
@@ -63,7 +65,7 @@ class Control {
         this.car = o.car || {};                    // the live values a 'drive' scene reads
         this._mode = null; this._night = false; this._away = false; this._shown = null; this._flashAt = 0; this._poll = null;
         this._turn = null; this._doors = [];
-        this._carDoors = {}; this._carDoorTimer = null; this._carDoorNo = false; this._carOwn = '';
+        this._carDoors = {}; this._carDoorTimer = null; this._carDoorNo = false; this._carOwn = ''; this._fw = '';
     }
 
     look() { const l = this.settings.get('look'); return valid(l) ? copy(l) : copy(DEFAULT_LOOK); }
@@ -134,17 +136,19 @@ class Control {
         const turn = this.settings.get('turnGlow') === true && !this._away && !hazard ? this._turn : null;
         const sides = turn === 'both' ? ['driver', 'passenger'] : turn ? [side(turn)] : [];
         const all = () => this.lights.lights || [];
-        const key = sides.join();
+        const both = this.settings.get('blinkBoth') === true;
+        const key = sides.join() + (both ? '+2' : '');
         if (key !== this._glow) {
             this._glow = key;
-            this.lights.overlay('turn', sides.length ? linesOf(all, (l) => sides.indexOf(sideOf(l)) >= 0) : null, blink(GLOW));
+            this.lights.overlay('turn', sides.length ? linesOf(all, (l) => sides.indexOf(sideOf(l)) >= 0, both) : null, blink(GLOW));
         }
         this._carDoor();
+        this._footwell();
         // our red blink: the open doors the car's own warning doesn't show
         const doors = this.settings.get('doorRed') === true && !this._away ? this._doors.filter((d) => !this._carDoors[d]) : [];
-        if (doors.join() !== this._red) {
-            this._red = doors.join();
-            this.lights.overlay('doors', doors.length ? linesOf(all, (l) => doors.indexOf(doorOf(l)) >= 0) : null, blink(RED));
+        if (doors.join() + (both ? '+2' : '') !== this._red) {
+            this._red = doors.join() + (both ? '+2' : '');
+            this.lights.overlay('doors', doors.length ? linesOf(all, (l) => doors.indexOf(doorOf(l)) >= 0, both) : null, blink(RED));
         }
     }
 
@@ -180,10 +184,31 @@ class Control {
             this.signals();
         });
     }
+    /**
+     * The footwell lights have a second, bright white LED the body module switches on for an open door or the reading
+     * light; our colour, written again every 40 s, covers it (#275). Setting footwellDoor (on by default): with a door
+     * open the footwell lights are the car's, so its white shows, and ours again once the doors are shut. Setting
+     * footwellCar (off by default): the footwell lights stay the car's all the time (the white reading light too: no
+     * signal says it is on).
+     */
+    _footwell() {
+        const always = this.settings.get('footwellCar') === true;
+        const door = this.settings.get('footwellDoor') !== false && this._doors.length > 0;
+        const want = always ? 'always' : door ? 'door' : '';
+        if (want === this._fw) return;
+        this._fw = want;
+        this.lights.carOwn('footwell', want ? isFootwell : null);
+    }
     /** doorCar switched: the car's warning asked for again. */
     carDoorSetting() { this._carDoorNo = false; this.signals(); }
 
-    night(on) { this._night = !!on; this.lights.dim(on && this.settings.get('nightDim') !== false ? NIGHT : 1); }
+    /** The car's day / night (statusDayNightChangeOver); null: not said yet. Settings nightDim (half at night) and
+     *  dayOff (dark by day, #231: only once the car has said it's day, so a car that never says keeps its lights). */
+    night(on) {
+        if (on != null) { this._night = !!on; this._dayKnown = true; }
+        const day = this._dayKnown && !this._night;
+        this.lights.dim(day && this.settings.get('dayOff') === true ? 0 : this._night && this.settings.get('nightDim') !== false ? NIGHT : 1);
+    }
 
     apply() {
         const t = this.target();

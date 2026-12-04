@@ -191,7 +191,7 @@
       "path": "apps/draggy",
       "manifest": "app.json",
       "title": "Drag Timer",
-      "description": "0-100, 100-200 and 1/4 mile timer with best times",
+      "description": "Standing 0-100 and 1/4 mile, rolling 100-200, valid runs, slope, air and shifts per run, best times",
       "texts": {
         "zh-CN": {
           "title": "加速计时",
@@ -237,7 +237,7 @@
       "path": "apps/dtc_scanner",
       "manifest": "app.json",
       "title": "Fault Scanner",
-      "description": "Read and clear fault memory of every control unit, plus active Check Control messages",
+      "description": "Read and clear fault memory of every control unit, what each unit kept about a fault, how fast units answer, plus active Check Control messages and values that do not fit together or arrive late",
       "texts": {
         "zh-CN": {
           "title": "故障检测",
@@ -331,7 +331,7 @@
       "description": "Real electric range (plug-in hybrids and fully electric cars such as the iX3), live battery power, cells and climate power, HV battery health (SOH) and energy, last charge, charge log, the 12 V battery (charge, voltage, what it does, regen, history) and a home-screen widget; on a 48 V mild hybrid its 48 V battery and DC/DC converter",
       "texts": {
         "zh-CN": {
-          "title": "EDrive助手",
+          "title": "eDrive助手",
           "description": "真实纯电续航、实时电池功率、电芯与空调功率、高压电池健康度（SOH）与电量、上次充电与充电日志、12V 蓄电池（充电状态、电压、作用、能量回收、历史记录）以及主屏幕小部件；48V 轻混车型显示其 48V 电池与 DC/DC 变换器"
         }
       },
@@ -373,7 +373,7 @@
       "path": "apps/gforce",
       "manifest": "app.json",
       "title": "G-Force",
-      "description": "Friction circle with grip envelope, peak g per direction and session records",
+      "description": "Friction circle with grip envelope, peak g per direction and session records, and the last minute of driving saved when it matters, with replay",
       "texts": {
         "zh-CN": {
           "title": "G 值仪表",
@@ -510,7 +510,7 @@
       "path": "apps/redline",
       "manifest": "app.json",
       "title": "Redline",
-      "description": "Full-screen rev tach with shift lights, gear, shift scoring and cold-engine rev guard; HUD by @biscotit",
+      "description": "Full-screen rev tach with shift lights, gear, shift scoring and cold-engine rev guard; shift times, pull per gear and kickdowns; HUD by @biscotit",
       "texts": {
         "zh-CN": {
           "title": "换挡转速",
@@ -555,7 +555,7 @@
       "path": "apps/service",
       "manifest": "app.json",
       "title": "Service",
-      "description": "Service requirements from the instrument cluster: oil, brakes, brake fluid, vehicle check, inspection - distance, date, details; brake fluid and vehicle check reset",
+      "description": "Service requirements from the instrument cluster: oil, brakes, brake fluid, vehicle check, inspection - distance, date, details; brake fluid and vehicle check reset; your own intervals, wheels, the 12 V battery, refuels, parts and milestones",
       "texts": {
         "zh-CN": {
           "title": "保养信息",
@@ -600,7 +600,7 @@
       "path": "apps/warmup",
       "manifest": "app.json",
       "title": "Warm-Up",
-      "description": "Oil and coolant warm-up calculator (time to ready), safe rev limit, turbo cool-down and a cold start counter",
+      "description": "Oil and coolant warm-up calculator (time to ready), ready for harder driving, safe rev limit, turbo cool-down, a cold start counter, and each drive summed up, compared and before / after a change",
       "texts": {
         "zh-CN": {
           "title": "暖机助手",

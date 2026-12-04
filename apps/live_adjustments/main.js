@@ -5,6 +5,8 @@
  *   Engine Map / Max Cooling / Burbles / Active Sound - the tune picked in Settings
  *   ("Tuning software": Off, BM3, MHD) gets its own tabs (tune.js). Off sends nothing;
  *   xDrive - EXPERIMENTAL, xDrive off until the ignition cycle (xdrive.js), only with its setting on;
+ *   xDrive by the steering wheel - EXPERIMENTAL, hold the cruise Cancel key 4 s: off / back on (cancel_hold.js),
+ *     its own setting, only with xDrive on; the BDC's key status is read, nothing else is sent;
  *   xDrive live - read only: front / rear split, wheel slip, steering, yaw and g (xdrive_live.js), with that setting
  *   or once the car showed it has xDrive.
  *
@@ -29,6 +31,7 @@ const { Controller, REFRESH_KEYS } = require('./controller');
 const { TuneControl } = require('./tune');
 const { XDriveControl } = require('./xdrive');
 const { XDriveLive } = require('./xdrive_live');
+const { CancelHold } = require('./cancel_hold');
 const { rescan, EVERY_MS: RESCAN_MS } = require('./rescan');
 const Car = require('./kit/car');
 const { AutoFlap } = require('./auto');
@@ -79,9 +82,30 @@ mgu.run({
 
         // the four mode presses, each kicks a repaint (used by both the HMI bar and
         // the on-canvas buttons the kit draws when the app owns the screen)
-        const press = (mode) => () => { const p = auto.press(mode); repaint(); return p.then(repaint).catch((e) => log.error('action', e)); };
+        // Stop all (kit/panic.js) from any app: the flap handed back to the DME (the OEM press, as the button), and no
+        // flap, tune or xDrive request goes out until it ends (the tune and xDrive have no hand-back of their own)
+        let panicked = false;
+        const setMode = controller.setMode.bind(controller);
+        controller.setMode = (mode) => (panicked && mode !== 'OEM' ? Promise.resolve(controller.state) : setMode(mode));
+        if (ctx.onPanic) {
+            ctx.onPanic((on) => {
+                panicked = on;
+                if (on && (controller.state.requested !== 'OEM' || ['OPEN', 'CLOSED'].indexOf(controller.state.confirmed) >= 0)) {
+                    setMode('OEM').then(repaint).catch((e) => log.error('stop all', e));
+                }
+                repaint();
+            });
+        }
+        // the cruise Cancel key held 4 s: xDrive off / back on (its setting, xDrive on, never under Stop all);
+        // the BDC is read only with the ignition on and the car stationary
+        const hold = new CancelHold(ctx, {
+            fire: () => (panicked ? null : xdrive.triggerToggle().then(repaint)),
+            armed: () => xdrive.enabled,
+            window: () => xdrive.wheelWindow(),
+        });
+        const press = (mode) => () => { if (panicked && mode !== 'OEM') return null; const p = auto.press(mode); repaint(); return p.then(repaint).catch((e) => log.error('action', e)); };
         // a tune action: repaint at once (shows "Sending…"), then again with the DME's answer
-        const tuneAct = (fn) => () => { const p = fn(); repaint(); return p.then(repaint).catch((e) => log.error('tune', e)); };
+        const tuneAct = (fn) => () => { if (panicked) return null; const p = fn(); repaint(); return p.then(repaint).catch((e) => log.error('tune', e)); };
         const acts = {
             oem: press('OEM'), open: press('OPEN'), close: press('CLOSED'), drive: press('DRIVE'),
             map: (n) => tuneAct(() => tune.setMap(n)),
@@ -120,6 +144,7 @@ mgu.run({
                 const r = xdrive.tick();             // DBE1 read now and then, only on this tab
                 if (r) r.then(repaint).catch((e) => log.error('xdrive', e));
                 v.xdrive = xdrive.view();
+                v.xdrive.wheel = hold.view();
                 if (page === 'xDrive live') v.xlive = xlive.view();
             }
             const t = ctx.theme();
@@ -170,6 +195,8 @@ mgu.run({
         // the engine unit (armed) or the DSC (xDrive on) not found at start-up: looked for again, ignition on (rescan.js)
         setInterval(rescan({ car, dmeLost: lost, xdrive, controller, log, repaint }), RESCAN_MS);
         await render();
+        // the BDC is read for the Cancel key only now: the page is up and the units identified (one diagnostic link)
+        setTimeout(() => hold.start(), 3000);
         log.info('exhaust_control ready (source=' + controller.source + ', adapter=' + controller.adapter.name + ')');
     },
 });
